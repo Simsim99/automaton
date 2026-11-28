@@ -61,3 +61,38 @@ curl -i localhost:8000/healthz
 | Red-proof (suite has teeth) | 1 surgical failure on sabotage | 3.7 |
 | Multi-stage image | 137 MB (−87% vs 1.04 GB) | 4.3
 down/up survival | 2 notes alive after full down/up | 5.5
+
+The race that used to kill the backend on cold start (gunicorn booted before MariaDB could answer, worker died during boot → `HaltServer` → `Exited (1)`) is fixed by ordering + policy, not by babysitting:
+
+- **`db` defines a healthcheck** — `healthcheck.sh --connect --innodb_initialized` — so “healthy” means InnoDB is initialized and ready to serve queries, not merely “the process started.”
+- **`backend` uses `depends_on: { db: { condition: service_healthy } }`** — Compose waits for the healthy verdict before starting gunicorn.
+- **Both services carry `restart: unless-stopped`** — mid-life deaths are Docker's problem now, not mine.
+
+### Cold start
+
+After `docker compose down -v` — one command, zero manual restarts:
+
+```text
+[+] Running 4/4
+ ✔ Network automaton_default      Created   0.1s
+ ✔ Volume "automaton_db-data"      Created   0.0s
+ ✔ Container automaton-db-1        Healthy   5.7s
+ ✔ Container automaton-backend-1   Started   5.9s
+```
+
+### Mid-life recovery
+
+`docker compose restart db`, backend left alone; same `CREATED` timestamps, db restarted around a backend that never went down:
+
+```text
+NAME                  IMAGE               COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+automaton-backend-1   automaton-backend   "gunicorn app:create…"   backend   25 minutes ago   Up 25 minutes             0.0.0.0:8000->8000/tcp, :::8000->8000/tcp
+automaton-db-1        mariadb:11          "docker-entrypoint.s…"   db        25 minutes ago   Up 27 seconds (healthy)   3306/tcp
+```
+
+First query after the db restart (backend untouched; the connection was re-established by PyMySQL's `ping(reconnect=True)`):
+
+```text
+% curl localhost:8000/notes
+[]
+```
