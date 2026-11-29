@@ -1,9 +1,9 @@
-````markdown
+
 # automaton
 
 A three-tier notes service — nginx → backend → database — rebuilt the way a platform team would: hardened containers, health-gated startup, self-healing restarts. The goal is a machine that keeps running by itself. *(Subject 01, DevOps portfolio track — the failure-half companion to Inception's features-half.)*
 
-Still on the roadmap: memory caps, a one-command Makefile, a scripted chaos drill, CI on every push — tracked in [Status](#status).
+Still on the roadmap: nginx serving static files itself, healthchecks on every container, memory caps, a one-command Makefile, a scripted chaos drill, CI on every push — tracked in [Status](#status).
 
 ## Architecture
 
@@ -75,6 +75,8 @@ Still on the roadmap: memory caps, a one-command Makefile, a scripted chaos dril
 - [ ] Makefile: one-command interface *(step 9)*
 - [ ] Scripted chaos drill *(step 10)*
 - [ ] CI on every push *(step 11)*
+- [ ] nginx serves static files itself; gzip, timeouts, body size limit (R2 remainder, step 7.3)
+- [ ] Healthchecks on every container; compose ps all (healthy) (R4 completion, step 7.4)
 
 ## Quick start
 
@@ -263,4 +265,4 @@ Only the template is tracked; the real `.env` is ignored — and `.dockerignore`
 | Secrets never committed | `.env` + `.gitignore` + `.env.example` | `git ls-files` / `git check-ignore` |
 
 Each feature was developed on its own branch and merged into `main` with `--no-ff`, so the history shows one merge bubble per feature.
-````
+Remaining before final acceptance: steps 7.3–11
