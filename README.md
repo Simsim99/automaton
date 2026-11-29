@@ -96,3 +96,50 @@ First query after the db restart (backend untouched; the connection was re-estab
 % curl localhost:8000/notes
 []
 ```
+
+## Resilience
+
+The stack starts in the right order and recovers from failures on its own:
+
+- **Ordered startup** — `db` defines a healthcheck (`healthcheck.sh --connect --innodb_initialized`, provided by the MariaDB image). `backend` waits for it via `depends_on: condition: service_healthy`, and nginx waits for backend. The backend can no longer crash because MariaDB was not ready yet.
+- **Auto-restart** — the services use `restart: unless-stopped`, so containers come back automatically after a crash or a Docker daemon restart.
+- **Self-healing DB connection** — the backend re-pings MariaDB before each query (`ping(reconnect=True)` in `sqlstore.py`), so restarting the database does not require restarting the backend.
+
+Verified locally:
+
+```text
+$ docker compose up -d
+[+] Running 5/5
+ ✔ Network automaton_default      Created    0.1s
+ ✔ Volume "automaton_db-data"      Created    0.0s
+ ✔ Container automaton-db-1        Healthy   10.7s
+ ✔ Container automaton-backend-1   Started   10.8s
+ ✔ Container automaton-nginx-1     Started   11.0s
+```
+
+`db` reports healthy at 10.7s, and only then do backend (10.8s) and nginx (11.0s) start. After `docker compose restart db`, the backend container stays up and `curl localhost:8080/notes` serves data again as soon as MariaDB is back — no manual restart needed.
+
+## Reverse proxy (nginx)
+
+nginx is the only entry point of the stack:
+
+- **Single published port** — only nginx maps a host port (`8080:8080`). Backend (`8000`) and db (`3306`) stay on the internal Docker network without published host ports.
+- **Baked-in config** — `nginx/Dockerfile` builds on `nginx:1.27-alpine` and copies `nginx/nginx.conf` into the image, so the image is self-contained and identical everywhere it runs.
+- **Unprivileged** — the container runs as the nginx user (`USER nginx`) and listens on port 8080 inside the container.
+- **Proxying** — requests are forwarded to the backend service on port 8000; the hostname `backend` is resolved by Docker's built-in DNS.
+
+Verified locally:
+
+```text
+$ curl -i localhost:8080/notes
+HTTP/1.1 200 OK
+Server: nginx/1.27.5
+Content-Type: application/json
+...
+
+$ docker compose exec nginx whoami
+nginx
+
+$ docker image inspect automaton-nginx --format '{{.Config.User}}'
+nginx
+```
