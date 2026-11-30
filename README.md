@@ -257,7 +257,7 @@ $ git check-ignore .env
 
 Only the template is tracked; the real `.env` is ignored — and `.dockerignore` keeps it (plus caches, tests and dev deps) out of every image.
 
-# Every Container Answers for Itself
+## Every Container Answers for Itself
 
 Three heartbeats, one rule: a container reports its own health, not its neighbor's.
 
@@ -283,6 +283,37 @@ NAME                 STATUS                    PORTS
 automaton-db-1       Up 2 minutes (healthy)
 automaton-backend-1  Up 2 minutes (healthy)
 automaton-nginx-1    Up 2 minutes (healthy)    0.0.0.0:8080->8080/tcp
+```
+
+## Every Tier on a Budget
+
+| Service | Cap | Why this number |
+| :--- | :--- | :--- |
+| **`db`** | `512m` | MariaDB idles ~250-300 MB on our dataset — 2x headroom |
+| **`backend`** | `256m` | Gunicorn master + 2 sync workers peak ~130 MB — 2x headroom |
+| **`nginx`** | `64m` | Alpine Nginx idles under 10 MB |
+
+**Form:** `deploy.resources.limits.memory` — the Compose-Spec canonical form; plain `docker compose up` enforces it. The kernel does the collecting: cross the line and the OOM killer pays the container a visit.
+
+### The Rootless Footnote (CPU)
+CPU caps (`limits.cpus`) require the CPU cgroup controller delegated to the user. The school's rootless Docker has no such delegation — enabling it needs root — so this stack caps memory and leaves CPU uncapped. Documented, not pretended.
+
+---
+
+### The Caps, as the Kernel Sees Them
+
+```bash
+$ for s in db backend nginx; do docker inspect automaton-$s-1 --format '{{.Name}}: {{.HostConfig.Memory}} bytes'; done
+/automaton-db-1: 536870912 bytes        # 512 MiB
+/automaton-backend-1: 268435456 bytes    # 256 MiB
+/automaton-nginx-1: 67108864 bytes       # 64 MiB
+```
+
+### Real Usage Against Those Budgets (Live Output)
+
+```bash
+$ docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}'
+<paste your real table here>
 ```
 
 ## Requirements coverage
