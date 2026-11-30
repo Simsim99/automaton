@@ -316,6 +316,8 @@ $ docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}
 <paste your real table here>
 ```
 
+
+
 ## Requirements coverage
 
 | Requirement | Where | Verified by |
@@ -330,5 +332,48 @@ $ docker stats --no-stream --format 'table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}
 
 Each feature was developed on its own branch and merged into `main` with `--no-ff`, so the history shows one merge bubble per feature.
 Remaining before final acceptance: steps 7.3–11
+
+## Operating the Stack — The Makefile
+
+The Makefile provides five commands for operating and checking the stack:
+
+```bash
+make up
+make down
+make clean
+make logs
+make check
+```
+
+- **`make up`** — Build the images and start the stack in the background. Compose waits for the healthcheck chain: MariaDB must be healthy before the backend starts, and the backend must be healthy before Nginx starts. Displays the container status afterward.
+- **`make down`** — Stop and remove the containers and network. The named database volume is preserved, so your notes survive.
+- **`make clean`** — Stop the stack and remove its named volumes. **This deletes the stored notes.**
+- **`make logs`** — Follow the logs from all Compose services. Press `Ctrl+C` to stop following.
+- **`make check`** — Run the smoke tests against the running stack.
+
+---
+
+### Smoke Test — `make check`
+
+The `check` target runs four HTTP checks in sequence:
+
+1. Request the landing page through Nginx.
+2. Request `GET /notes` through the Nginx proxy.
+3. Send `POST /notes` with a JSON note titled `smoke`.
+4. Request `GET /notes` again and verify that the response contains `smoke`.
+
+If a command fails, Make stops at that command. If all checks pass, the target prints `OK`.
+
+#### Example Output:
+
+```text
+$ make check
+curl -sf localhost:8080/ -o /dev/null
+curl -sf localhost:8080/notes -o /dev/null
+curl -sf -X POST localhost:8080/notes -H 'Content-Type: application/json' -d '{"title":"smoke"}' -o /dev/null
+curl -sf localhost:8080/notes | grep -q smoke
+OK
+```
+
 
 
