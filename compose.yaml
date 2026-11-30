@@ -19,7 +19,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 512m
+          memory: 256m
 
   db:
     image: mariadb:11
@@ -42,7 +42,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 256m
+          memory: 512m
 
   nginx:
       build: ./nginx
