@@ -257,6 +257,34 @@ $ git check-ignore .env
 
 Only the template is tracked; the real `.env` is ignored — and `.dockerignore` keeps it (plus caches, tests and dev deps) out of every image.
 
+# Every Container Answers for Itself
+
+Three heartbeats, one rule: a container reports its own health, not its neighbor's.
+
+* **`db`** — The MariaDB image's own `healthcheck.sh`: can I connect, is InnoDB up.
+* **`backend`** — `backend/healthcheck.sh`, baked into the image. The slim image ships no `curl` and no `wget`, but it always ships Python — so the heartbeat is one question: is `/healthz` answering 200 right now?
+* **`nginx`** — BusyBox `wget` against its own landing page on `8080`.
+
+Startup is a chain, not a race: `db` healthy before the `backend` starts, `backend` healthy before the front door opens.
+
+`docker compose up` prints the chain:
+
+```text
+✔ Container automaton-db-1       Healthy
+✔ Container automaton-backend-1  Healthy
+✔ Container automaton-nginx-1    Started
+```
+
+And once the stack settles, every tier reports in:
+
+```bash
+$ docker compose ps
+NAME                 STATUS                    PORTS
+automaton-db-1       Up 2 minutes (healthy)
+automaton-backend-1  Up 2 minutes (healthy)
+automaton-nginx-1    Up 2 minutes (healthy)    0.0.0.0:8080->8080/tcp
+```
+
 ## Requirements coverage
 
 | Requirement | Where | Verified by |
@@ -271,3 +299,5 @@ Only the template is tracked; the real `.env` is ignored — and `.dockerignore`
 
 Each feature was developed on its own branch and merged into `main` with `--no-ff`, so the history shows one merge bubble per feature.
 Remaining before final acceptance: steps 7.3–11
+
+
