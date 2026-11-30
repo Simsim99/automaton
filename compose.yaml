@@ -16,6 +16,10 @@ services:
       timeout: 3s
       retries: 3
       start_period: 5s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
 
   db:
     image: mariadb:11
@@ -35,6 +39,11 @@ services:
       retries: 5
       start_period: 30s
     restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+
   nginx:
       build: ./nginx
       restart: unless-stopped
@@ -49,6 +58,11 @@ services:
         timeout: 3s
         retries: 3
         start_period: 5s
+      deploy:
+        resources:
+          limits:
+            memory: 64m
+
 # declaring db-data: — the named volume
 volumes:
   db-data:  
