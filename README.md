@@ -156,6 +156,11 @@ Edge validation refuses politely, even through the proxy — a missing or empty 
 | Front door through the proxy | 200 OK, `Server: nginx/1.27.5` | 7 |
 | Back door closed | `:8000` refused from the host | 7 |
 | Unprivileged proxy | `whoami` → `nginx` | 7 |
+**gzip** — the landing page crosses the wire compressed:
+
+    $ curl -s -D - -o /dev/null -H 'Accept-Encoding: gzip' localhost:8080/ | grep -iE 'content-encoding|vary'
+    Vary: Accept-Encoding
+    Content-Encoding: gzip
 
 ## Resilience
 
