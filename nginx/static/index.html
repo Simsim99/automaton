@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- nginx/static/index.html — served by nginx itself, no backend involvement.
+     Talks to the API through the same front door the whole world uses. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>automaton — notes</title>
+  <link rel="icon" href="data:,"><!-- suppress the favicon 404 noise -->
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; color: #1a1a2e; }
+    h1 { font-size: 1.6rem; }
+    form { display: flex; gap: .5rem; margin: 1rem 0; }
+    input { flex: 1; padding: .5rem .75rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; }
+    button { padding: .5rem 1rem; border: 0; border-radius: 6px; background: #2563eb; color: #fff; font-size: 1rem; cursor: pointer; }
+    ul { list-style: none; padding: 0; }
+    li { padding: .5rem 0; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; gap: 1rem; }
+    li .id { color: #94a3b8; }
+    .error { color: #b91c1c; margin-top: .5rem; }
+    footer { margin-top: 2rem; color: #64748b; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <h1>notes</h1>
+  <form id="add">
+    <input id="title" placeholder="New note title…" autocomplete="off" required>
+    <button>Add</button>
+  </form>
+  <p class="error" id="error" hidden></p>
+  <ul id="notes"></ul>
+  <footer>this page is a static file served by nginx — /notes is proxied to the backend</footer>
+<script>
+  const list = document.getElementById('notes');
+  const error = document.getElementById('error');
+
+  // Escape user content before it touches innerHTML — XSS defense at the front tier.
+  const esc = s => String(s).replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  async function refresh() {
+    const notes = await (await fetch('/notes')).json();
+    list.innerHTML = notes.map(n =>
+      `<li><span>${esc(n.title)}</span><span class="id">#${n.id}</span></li>`).join('');
+  }
+
+  document.getElementById('add').addEventListener('submit', async e => {
+    e.preventDefault();
+    error.hidden = true;
+    const res = await fetch('/notes', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({title: document.getElementById('title').value.trim()}),
+    });
+    if (!res.ok) {
+      error.textContent = `${res.status}: ${(await res.json()).error}`;
+      error.hidden = false;
+    } else {
+      e.target.reset();
+      refresh();
+    }
+  });
+
+  refresh();
+</script>
+</body>
+</html>

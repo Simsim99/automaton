@@ -1,9 +1,9 @@
-````markdown
+
 # automaton
 
 A three-tier notes service — nginx → backend → database — rebuilt the way a platform team would: hardened containers, health-gated startup, self-healing restarts. The goal is a machine that keeps running by itself. *(Subject 01, DevOps portfolio track — the failure-half companion to Inception's features-half.)*
 
-Still on the roadmap: memory caps, a one-command Makefile, a scripted chaos drill, CI on every push — tracked in [Status](#status).
+Still on the roadmap: nginx serving static files itself, healthchecks on every container, memory caps, a one-command Makefile, a scripted chaos drill, CI on every push — tracked in [Status](#status).
 
 ## Architecture
 
@@ -75,6 +75,8 @@ Still on the roadmap: memory caps, a one-command Makefile, a scripted chaos dril
 - [ ] Makefile: one-command interface *(step 9)*
 - [ ] Scripted chaos drill *(step 10)*
 - [ ] CI on every push *(step 11)*
+- [ ] nginx serves static files itself; gzip, timeouts, body size limit (R2 remainder, step 7.3)
+- [ ] Healthchecks on every container; compose ps all (healthy) (R4 completion, step 7.4)
 
 ## Quick start
 
@@ -154,6 +156,11 @@ Edge validation refuses politely, even through the proxy — a missing or empty 
 | Front door through the proxy | 200 OK, `Server: nginx/1.27.5` | 7 |
 | Back door closed | `:8000` refused from the host | 7 |
 | Unprivileged proxy | `whoami` → `nginx` | 7 |
+**gzip** — the landing page crosses the wire compressed:
+
+    $ curl -s -D - -o /dev/null -H 'Accept-Encoding: gzip' localhost:8080/ | grep -iE 'content-encoding|vary'
+    Vary: Accept-Encoding
+    Content-Encoding: gzip
 
 ## Resilience
 
@@ -250,6 +257,34 @@ $ git check-ignore .env
 
 Only the template is tracked; the real `.env` is ignored — and `.dockerignore` keeps it (plus caches, tests and dev deps) out of every image.
 
+# Every Container Answers for Itself
+
+Three heartbeats, one rule: a container reports its own health, not its neighbor's.
+
+* **`db`** — The MariaDB image's own `healthcheck.sh`: can I connect, is InnoDB up.
+* **`backend`** — `backend/healthcheck.sh`, baked into the image. The slim image ships no `curl` and no `wget`, but it always ships Python — so the heartbeat is one question: is `/healthz` answering 200 right now?
+* **`nginx`** — BusyBox `wget` against its own landing page on `8080`.
+
+Startup is a chain, not a race: `db` healthy before the `backend` starts, `backend` healthy before the front door opens.
+
+`docker compose up` prints the chain:
+
+```text
+✔ Container automaton-db-1       Healthy
+✔ Container automaton-backend-1  Healthy
+✔ Container automaton-nginx-1    Started
+```
+
+And once the stack settles, every tier reports in:
+
+```bash
+$ docker compose ps
+NAME                 STATUS                    PORTS
+automaton-db-1       Up 2 minutes (healthy)
+automaton-backend-1  Up 2 minutes (healthy)
+automaton-nginx-1    Up 2 minutes (healthy)    0.0.0.0:8080->8080/tcp
+```
+
 ## Requirements coverage
 
 | Requirement | Where | Verified by |
@@ -263,4 +298,6 @@ Only the template is tracked; the real `.env` is ignored — and `.dockerignore`
 | Secrets never committed | `.env` + `.gitignore` + `.env.example` | `git ls-files` / `git check-ignore` |
 
 Each feature was developed on its own branch and merged into `main` with `--no-ff`, so the history shows one merge bubble per feature.
-````
+Remaining before final acceptance: steps 7.3–11
+
+
