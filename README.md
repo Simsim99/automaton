@@ -374,6 +374,68 @@ curl -sf -X POST localhost:8080/notes -H 'Content-Type: application/json' -d '{"
 curl -sf localhost:8080/notes | grep -q smoke
 OK
 ```
+## Chaos: Break It on Purpose, Watch It Heal
 
+`scripts/chaos.sh`: green before (`make check` — no point breaking an already-broken stack), the universe picks a victim at random (`db`, `backend`, or `nginx`), the script finds its container's main process on the host and sends it `SIGKILL` (`kill -9`). This simulates an unexpected process crash, allowing Docker's restart policy to fire.
+
+The script then waits for the same container to become running and healthy, with a 90-second timeout. It prints the `RestartCount` and restart policy as evidence that Docker restarted the container.
+
+But a healthy container does not necessarily mean the whole application is ready. So the script retries `make check` until the complete application works again, also with a 90-second timeout.
+
+`set -eu` makes unexpected command failures stop the script; the `ERR` trap prints a failure message. The bar: green before, the victim recovers, and green after. Repeat with different victims.
+
+### Example Run from the Actual Test
+
+```text
+chaos: the universe picks: db
+chaos: killing db main process (host PID 3648994)
+chaos: waiting for db  healthy
+chaos: RestartCount=1 Policy=unless-stopped
+chaos: waiting for the full application . green
+chaos: OK — broke db, healed, green before and after
+```
+
+The same test passed with `nginx` and `backend` as victims. We also repeated tests with `db` and `nginx`.
+
+When the victim is the `backend`, `nginx` stays running and can continue answering requests at the front door, even though the API may temporarily return `502 Bad Gateway` while the backend is unavailable. This demonstrates R4's *"killing the backend does not take nginx down with it."*
+
+#### Monitor Response Codes
+Watch the API response codes from another terminal while running `make chaos`:
+
+```bash
+while true; do
+    curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/notes
+    sleep 1
+done
+```
+*(Stop the monitor with `Ctrl+C`)*
+
+---
+
+### Acceptance Evidence — Database Restart
+
+The script uses the host PID to kill the database's main process. This is important: `docker compose kill` was not suitable for this experiment because it behaved like a manual stop and did not trigger the restart policy in our environment.
+
+The equivalent manual drill is:
+
+```bash
+container_id=$(docker compose ps -q db)
+host_pid=$(docker inspect --format '{{.State.Pid}}' "$container_id")
+
+kill -9 "$host_pid"
+
+docker inspect --format \
+  'Status={{.State.Status}} RestartCount={{.RestartCount}}' "$container_id"
+```
+
+Expected evidence after recovery:
+
+```text
+Status=running RestartCount=1
+```
+
+The healthcheck should subsequently report `healthy`. The R7 script also verifies that the complete application works again with `make check`.
+
+**Result:** Docker automatically restarted the crashed service, healthchecks confirmed its recovery, and the end-to-end smoke tests confirmed that the application was usable again — without manually restarting the container.
 
 

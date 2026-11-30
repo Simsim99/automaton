@@ -19,3 +19,6 @@ check:
 	curl -sf -X POST localhost:8080/notes -H 'Content-Type: application/json' -d '{"title":"smoke"}' -o /dev/null
 	curl -sf localhost:8080/notes | grep -q smoke
 	@echo OK
+
+chaos:
+	./scripts/chaos.sh
