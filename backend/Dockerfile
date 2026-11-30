@@ -23,6 +23,7 @@ RUN useradd -r -u 1000 notes
 # in this image: /app/src/what gets copied from host's src sits here
 WORKDIR /app/src 
 COPY src/ .
+COPY --chmod=0755 healthcheck.sh /usr/local/bin/healthcheck.sh
 #  run the application as the notes user we ceated above - all lines above this needed root
 USER notes
 EXPOSE 8000

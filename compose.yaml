@@ -9,7 +9,13 @@ services:
     depends_on:
       db:
         condition:  service_healthy # gunicorn can not start running until mariadb is ready
-    restart: unless-stopped 
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"] 
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
 
   db:
     image: mariadb:11
@@ -35,8 +41,14 @@ services:
       ports:
         - "8080:8080"
       depends_on:
-        - backend # nginx keeps running so no need for health check
-
+        backend: # nginx keeps running so no need for health check
+          condition: service_healthy
+      healthcheck:
+        test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:8080/"]
+        interval: 10s
+        timeout: 3s
+        retries: 3
+        start_period: 5s
 # declaring db-data: — the named volume
 volumes:
   db-data:  
