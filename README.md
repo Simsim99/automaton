@@ -1,6 +1,8 @@
 
 # automaton
 
+[![CI](https://github.com/Simsim99/automaton/actions/workflows/ci.yml/badge.svg)](https://github.com/Simsim99/automaton/actions/workflows/ci.yml)
+
 A three-tier notes service — nginx → backend → database — rebuilt the way a platform team would: hardened containers, health-gated startup, self-healing restarts. The goal is a machine that keeps running by itself. *(Subject 01, DevOps portfolio track — the failure-half companion to Inception's features-half.)*
 
 Still on the roadmap: nginx serving static files itself, healthchecks on every container, memory caps, a one-command Makefile, a scripted chaos drill, CI on every push — tracked in [Status](#status).
