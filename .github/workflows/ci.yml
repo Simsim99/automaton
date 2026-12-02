@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  stack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Provide a throwaway .env
+        run: cp .env.example .env
+
+      - name: Build and bring the stack up, wait for every healthcheck
+        run: docker compose up -d --build --wait --wait-timeout 120
+
+      - name: Smoke test
+        run: make check
+
+      - name: Kill a random tier and watch it heal
+        run: sudo make chaos
+
+      - name: Teardown
+        if: always()
+        run: docker compose down -v --remove-orphans
