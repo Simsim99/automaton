@@ -440,4 +440,36 @@ The healthcheck should subsequently report `healthy`. The R7 script also verifie
 
 **Result:** Docker automatically restarted the crashed service, healthchecks confirmed its recovery, and the end-to-end smoke tests confirmed that the application was usable again — without manually restarting the container.
 
+## Two Kinds of Death
+
+`restart: unless-stopped` decides by **who dealt the death**, not **what died**:
+
+| Who dealt it | Examples | Daemon's verdict | Result |
+| :--- | :--- | :--- | :--- |
+| The daemon itself (an explicit order) | `docker stop`, `docker kill`, `compose stop/kill` | a human said stop — obeys | stays down |
+| Anyone else (daemon only witnessed it) | host `kill -9`, OOM, crash | a crash — restart it | auto-restart, same container ID, `RestartCount+1` |
+
+### Receipts
+*(dev box, rootless engine, `docker [VERSION]`)*
+
+```bash
+# daemon-issued death → frozen, same output 10 s later
+$ docker kill automaton-db-1
+
+$ docker inspect -f '{{.State.Status}} {{.RestartCount}} {{.HostConfig.RestartPolicy.Name}}' automaton-db-1
+exited 2 unless-stopped
+```
+
+```bash
+# witnessed death → right back (what scripts/chaos.sh exploits)
+$ kill -9 $(docker inspect -f '{{.State.Pid}}' automaton-nginx-1)
+
+$ docker inspect -f '{{.State.Status}} {{.RestartCount}}' automaton-nginx-1
+running [N]        # RestartCount went up by one
+```
+
+A manually stopped container returns via `docker compose up -d`, and the policy resumes guarding it afterwards.
+
+> **Dev box is rootless:** container processes run under our own host UID, so `kill -9` needs no `sudo`. **CI runners are rootful:** container processes belong to root, hence `sudo make chaos` in the workflow.
+
 
