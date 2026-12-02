@@ -1,4 +1,4 @@
-.PHONY: up down clean logs check
+.PHONY: up down clean logs check chaos
 
 up:
 	docker compose up -d --build
